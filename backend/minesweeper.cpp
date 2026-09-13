@@ -4,6 +4,7 @@
 #include <queue>
 #include <algorithm>
 #include <random>
+#include <chrono>
 
 // 棋盘大小
 const int MIN_DIM = 5;
@@ -17,6 +18,11 @@ struct Game{
 
     bool game_over; // 游戏结束
     bool player_win; // 玩家获胜
+
+    bool timer_started; // 计时器是否开始
+    std::chrono::steady_clock::time_point start_time;
+    std::chrono::steady_clock::time_point end_time;
+    
 
     // 用来显示雷的位置，如果一个地方没有雷，则为0 , 如果有，则为1
     std::vector<std::vector<int>> bomb;
@@ -43,6 +49,7 @@ static int init_board(Game &g , int r , int c , int bomb_total)
     g.bomb_initialize = false;
     g.game_over = false;
     g.player_win = false;
+    g.timer_started = false;
 
     g.bomb.assign(r , std::vector<int>(c , 0));
     g.bomb_count.assign(r , std::vector<int>(c , 0));
@@ -77,8 +84,13 @@ static void init_bomb_count(Game &g)
 // 暂定用bfs来实现
 static void spread_eliminate(Game &g , int x , int y)
 {
-    int dx[4] = {0 , 1 , 0 , -1};
-    int dy[4] = {1 , 0 , -1 , 0};
+    int dx[8] = {0 , 1 , 0 , -1 , 1 , 1 , -1 , -1};
+    int dy[8] = {1 , 0 , -1 , 0 , 1 , -1 , 1 , -1};
+    
+    if(g.bomb_count[x][y] != 0){
+        g.clicked[x][y] = 1;
+        return;
+    }
 
     std::queue<std::pair<int , int>> q;
     q.push({x , y});
@@ -92,10 +104,11 @@ static void spread_eliminate(Game &g , int x , int y)
         if(g.clicked[x][y]) continue; // 你不可能点击一个你已经点了的格子
         g.clicked[x][y] = 1;
 
-        for(int i = 0 ; i < 4;  i++)
+        for(int i = 0 ; i < 8;  i++)
         {
             int nx = x + dx[i] , ny = y + dy[i];
             if(nx < 0 || ny < 0 || nx >= g.row || ny >= g.col) continue;
+            if(g.bomb[nx][ny] || g.flags[nx][ny]) continue;
 
             if(g.bomb_count[nx][ny] != 0){
                 g.clicked[nx][ny] = 1;
@@ -214,6 +227,16 @@ static int get_bomb(Game &g , int x , int y)
     return g.bomb[x][y];
 }
 
+// 终结游戏（仅仅打上game_over标识，不做胜负判断）
+static void Finalize_game(Game &g)
+{
+    if(!g.timer_started) return;
+    
+    g.end_time = std::chrono::steady_clock::now();
+    g.timer_started = false; // 结束计时
+    g.game_over = true;
+}
+
 // 左键点击棋盘上(x , y)
 // -1表示无效地点 0表示点到雷了 1表示没点到雷，正常行使消除功能
 static int left_click(Game &g , int x , int y)
@@ -231,6 +254,7 @@ static int left_click(Game &g , int x , int y)
             return -1;
         }
     }
+
     if(get_bomb(g , x , y))
     {
         return 0;
@@ -255,19 +279,183 @@ static int right_click(Game &g , int x , int y)
 }
 
 // 0为还没赢 1为赢
-static int check_win(const Game &g)
+static int check_win(Game &g)
 {
     for(int row = 0 ; row < g.row ; row++)
     {
         for(int col = 0 ; col < g.col ; col++)
         {
+            // 揭开所有非雷格
             if(!g.bomb[row][col] && !g.clicked[row][col]){
                 return 0;
             }
         }
     }
+
+    for(int row = 0 ; row < g.row ; row++)
+    {
+        for(int col = 0 ; col < g.col ; col++)
+        {
+            // 凡是雷，必须插旗；凡是空格，不准插旗
+            if(g.bomb[row][col])
+            {
+                if(!g.flags[row][col]){
+                    return 0;
+                }
+            }
+            else
+            {
+                if(g.flags[row][col]){
+                    return 0;
+                }
+            }
+        }
+    }
+
+    Finalize_game(g);
+    g.player_win = true;
     return 1;
+}
+
+static int calculate_time(Game &g)
+{
+    if(!g.timer_started && !g.game_over) return 0;
+    auto end = g.game_over ? g.end_time : std::chrono::steady_clock::now();
+
+    auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(
+        end - g.start_time
+    ).count();
+
+    return static_cast<int>(milliseconds / 1000);
+}
+
+static int calculate_score(Game &g , int elapsed_seconds)
+{
+    const int base_score = 100;
+    if(!g.player_win){
+        return base_score;
+    }
+
+    return base_score + (1000 * g.bomb_total) / (elapsed_seconds + 1);
 }
 
 // cpp内部实现和接口分开
 //------------接口函数-------------
+
+// 创建Game对象，并初始化
+MS_API void* my_create(int r , int c , int total_bomb)
+{
+    Game *g = new Game();
+    if(!init_board(*g , r , c , total_bomb))
+    {
+        delete g;
+        return nullptr;
+    }
+    return g;
+}
+
+// 删除Game对象
+MS_API void my_free(void *g)
+{
+    delete static_cast<Game*>(g);
+}
+
+// 获取棋盘的状态，方便前端打印
+// 如果访问越界，则返回-1
+MS_API int get_state_bomb(void *g , int x , int y)
+{
+    Game *game = static_cast<Game*>(g);
+    if(x < 0 || x >= game->row || y < 0 || y >= game->col) return -1;
+    return game->bomb[x][y];
+}
+
+MS_API int get_state_bomb_count(void *g , int x , int y)
+{
+    Game *game = static_cast<Game*>(g);
+    if(x < 0 || x >= game->row || y < 0 || y >= game->col) return -1;
+    return game->bomb_count[x][y];
+}
+
+MS_API int get_state_clicked(void *g , int x , int y)
+{
+    Game *game = static_cast<Game*>(g);
+    if(x < 0 || x >= game->row || y < 0 || y >= game->col) return -1;
+    return game->clicked[x][y];
+}
+
+MS_API int get_state_flags(void *g , int x , int y)
+{
+    Game *game = static_cast<Game*>(g);
+    if(x < 0 || x >= game->row || y < 0 || y >= game->col) return -1;
+    return game->flags[x][y];
+}
+
+// 处理左键逻辑
+// -1代表无效点击 0代表失败 1代表点击成功
+MS_API int on_left(void *g , int x , int y)
+{
+    Game *game = static_cast<Game*>(g);
+    if(game->game_over) return -1;
+
+    int signal = left_click(*game , x , y);
+    // 所有连锁消除的格子，在left_click中全部都已经做好处理了
+
+    if(signal == -1){ // 无效点击，不作任何修改
+        return signal;
+    }
+
+    if(!game->timer_started)
+    {   // 第一次左键后开始计时
+        game->start_time = std::chrono::steady_clock::now();
+        game->timer_started = true;
+    }
+
+    if(signal == 0){ // 点到雷了，游戏失败！
+        Finalize_game(*game);
+        game->player_win = false;
+        return 0;
+    }
+    else{ // 无事发生，继续点击，顺手检查一下是否成功
+        check_win(*game);
+        return 1;
+    }   
+}
+
+// 处理右键逻辑
+// -1代表无效点击，1代表有效
+MS_API int on_right(void *g , int x , int y)
+{
+    Game *game = static_cast<Game*>(g);
+    if(game->game_over) return -1;
+    int signal = right_click(*game , x , y);
+    if(signal == 1 && game->bomb_initialize)
+    {
+        check_win(*game);
+    }
+    return signal;
+}
+
+// 检查游戏目前结果，-1为失败，0为还没结果，1为胜利
+MS_API int check_game_result(void *g)
+{
+    Game *game = static_cast<Game*>(g);
+    if(!game->game_over){
+        return 0;
+    }
+    return game->player_win ? 1 : -1;
+}
+
+// 计算当前秒数
+MS_API int get_time(void *g)
+{
+    Game *game = static_cast<Game*>(g);
+    return calculate_time(*game);
+}
+
+MS_API int get_score(void *g , int elapsed_time)
+{   // 计算最终得分
+    Game *game = static_cast<Game*>(g);
+
+    if(!game->game_over) return -1; // 还没结束，无效计分
+    return calculate_score(*game , calculate_time(*game));
+}
