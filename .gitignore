@@ -1,2 +1,9 @@
+# 杂项
 .vscode/
 prompt.md
+
+# C++编译文件
+backend/*.dll
+
+# python工程文件
+__pycache__/

@@ -452,7 +452,7 @@ MS_API int get_time(void *g)
     return calculate_time(*game);
 }
 
-MS_API int get_score(void *g , int elapsed_time)
+MS_API int get_score(void *g)
 {   // 计算最终得分
     Game *game = static_cast<Game*>(g);
 
