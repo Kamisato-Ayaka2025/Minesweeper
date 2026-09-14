@@ -4,6 +4,8 @@ prompt.md
 
 # C++编译文件
 backend/*.dll
+*.spec
+build/
 
 # python工程文件
 __pycache__/
