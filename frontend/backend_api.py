@@ -1,12 +1,19 @@
-import ctypes , os , sys
+import ctypes
+import sys
+from pathlib import Path
 
-_HERE = os.path.dirname(os.path.abspath(__file__)) #当前目录
 
-
-if(getattr(sys , "frozen" , False)): # 如果已经被打包
-    _DLL = os.path.join(sys._MEIPASS , "backend" , "minesweeper.dll")
+if getattr(sys, "frozen", False):
+    _ROOT = Path(sys._MEIPASS)
 else:
-    _DLL = os.path.join(_HERE , ".." , "backend" , "minesweeper.dll")
+    _ROOT = Path(__file__).resolve().parents[1]
+
+_LIBRARY_NAMES = {
+    "win32": "minesweeper.dll",
+    "linux": "libminesweeper.so",
+    "darwin": "libminesweeper.dylib",
+}
+_DLL = _ROOT / "backend" / _LIBRARY_NAMES[sys.platform]
 
 _lib = ctypes.CDLL(_DLL)
 

@@ -1,0 +1,17 @@
+name: Minesweeper Lab CI
+
+# A push to the lab branch or any other branch runs the checks. PRs run them too.
+on: [push, pull_request]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+      - name: Install Tkinter for the import regression test
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+      - name: Build C++ backend
+        run: g++ -std=c++17 -O2 -shared -fPIC backend/minesweeper.cpp -o backend/libminesweeper.so
+      - name: Run unit and integration tests
+        run: /usr/bin/python3 -m unittest discover -s tests -v

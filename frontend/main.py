@@ -1,5 +1,4 @@
 import tkinter as tk
-from tkinter import messagebox
 from backend_api import Minesweeper
 
 # 界面配色集中管理，便于以后调整外观。
@@ -327,14 +326,19 @@ class App:
         self._swap(GameScreen , row=rows , col=cols , total_bomb=total_bombs)
 
 
-root = tk.Tk()    
-root.title("扫雷 · Minesweeper")
-root.configure(bg=BG)
-root.geometry(
-    f"{min(850, root.winfo_screenwidth() - 80)}x"
-    f"{min(780, root.winfo_screenheight() - 100)}"
-)
-root.minsize(460, 420)
+def main():
+    root = tk.Tk()
+    root.title("扫雷 · Minesweeper")
+    root.configure(bg=BG)
+    root.geometry(
+        f"{min(850, root.winfo_screenwidth() - 80)}x"
+        f"{min(780, root.winfo_screenheight() - 100)}"
+    )
+    root.minsize(460, 420)
 
-App(root)
-root.mainloop()
+    App(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
